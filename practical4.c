@@ -1,59 +1,67 @@
-// Same program, same code
 #include <unistd.h>
 #include <sys/wait.h>
 #include <stdio.h>
-
-void same_program_same_code() {
-    pid_t pid = fork();
-    if (pid < 0) return;
-    if (pid == 0) {
-        printf("child: pid=%d\n", getpid());
-    } else {
-        printf("parent: pid=%d child=%d\n", getpid(), pid);
-    }
-}
-
-// Same program, different code
 #include <string.h>
 
-void same_program_different_code(int argc, char **argv) {
-    if (argc > 1 && strcmp(argv[1], "child") == 0) {
-        printf("re-exec'd child: pid=%d argv[1]=%s\n", getpid(), argv[1]);
-        return;
-    }
+// 1. Same program, same code (Parent and Child run same logic)
+void part1() {
+    printf("\n[Part 1] Forking...\n");
     pid_t pid = fork();
-    if (pid < 0) return;
     if (pid == 0) {
-        char *args[] = {"/proc/self/exe", "child", NULL};
-        execv(args[0], args);
+        printf("   Child (PID %d): I am running the same code!\n", getpid());
     } else {
-        printf("parent: pid=%d child=%d\n", getpid(), pid);
+        wait(NULL); // Wait for child to keep output clean
+        printf("   Parent (PID %d): I ran the same code too.\n", getpid());
     }
 }
 
-// Parent waits for child before terminating
-void parent_waits_for_child() {
+// 2. Same program, different code (Child becomes a new instance)
+void part2(char *program_name) {
+    printf("\n[Part 2] Executing self...\n");
     pid_t pid = fork();
-    if (pid < 0) return;
     if (pid == 0) {
-        printf("child: starting work pid=%d\n", getpid());
-        sleep(2);
-        printf("child: finished work\n");
+        // The Child replaces itself with a new instance of THIS program
+        // We pass "child_mode" as an argument so the new instance knows what to do
+        char *args[] = {program_name, "child_mode", NULL};
+        execv(program_name, args);
     } else {
-        waitpid(pid, NULL, 0);
-        printf("parent: child finished, parent resumes\n");
+        wait(NULL);
+        printf("   Parent: Child has finished its separate execution.\n");
+    }
+}
+
+// 3. Parent waits for child
+void part3() {
+    printf("\n[Part 3] Waiting simulation...\n");
+    pid_t pid = fork();
+    if (pid == 0) {
+        printf("   Child: Working for 2 seconds...\n");
+        sleep(2);
+        printf("   Child: Done!\n");
+    } else {
+        printf("   Parent: Waiting for child...\n");
+        wait(NULL);
+        printf("   Parent: Resumed.\n");
     }
 }
 
 int main(int argc, char **argv) {
-    printf("\n--- Same program, same code ---\n");
-    same_program_same_code();
+    // --- TRAP: CHECK IF I AM THE RE-EXECUTED CHILD ---
+    if (argc > 1 && strcmp(argv[1], "child_mode") == 0) {
+        printf("   [Re-exec'd Child]: I am a fresh instance of the program executing different logic!\n");
+        return 0; // Exit immediately so we don't run the rest of main
+    }
 
-    printf("\n--- Same program, different code ---\n");
-    same_program_different_code(argc, argv);
+    // --- NORMAL PARENT EXECUTION ---
+    // We use "/proc/self/exe" to get our own filename automatically
+    // This prevents the "File not found" error if you rename the file
+    char my_path[1024];
+    readlink("/proc/self/exe", my_path, sizeof(my_path) - 1);
+    my_path[sizeof(my_path) - 1] = '\0'; // Null terminate
 
-    printf("\n--- Parent waits for child before terminating ---\n");
-    parent_waits_for_child();
+    part1();
+    part2(my_path);
+    part3();
 
     return 0;
 }
